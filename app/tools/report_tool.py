@@ -17,10 +17,20 @@ def render_markdown_report(context: Dict) -> str:
     actions = [sanitize_text(item) for item in context.get("actions", [])]
     diagnosis = sanitize_text(context.get("diagnosis", ""))
     status = sanitize_text(context.get("status", ""))
+    environment_context = sanitize_text(context.get("environment_context", ""))
+    skill_plan = context.get("skill_plan", []) or []
 
     evidence = "\n".join(f"- {item}" for item in evidence_items) if evidence_items else "- 无"
     action_lines = "\n".join(f"- {item}" for item in actions) if actions else "- 无"
-    return f"""# 诊断报告\n\n- 任务ID: {task_id}\n- 任务类型: {task_type}\n\n## 问题描述\n{request}\n\n## 系统环境\n{system_snapshot}\n\n## 诊断过程\n{diagnosis}\n\n## 诊断证据\n{evidence}\n\n## 建议动作\n{action_lines}\n\n## 当前状态\n{status}\n\n""".strip() + "\n"
+    skill_lines = []
+    for item in skill_plan:
+        if isinstance(item, dict):
+            role = sanitize_text(str(item.get("role", "")))
+            name = sanitize_text(str(item.get("name", "")))
+            reason = sanitize_text(str(item.get("reason", "")))
+            skill_lines.append(f"- {role} ({name}): {reason}")
+    skills = "\n".join(skill_lines) if skill_lines else "- 无"
+    return f"""# 诊断报告\n\n- 任务ID: {task_id}\n- 任务类型: {task_type}\n\n## 问题描述\n{request}\n\n## 系统环境\n{system_snapshot}\n\n## 桌面上下文\n{environment_context or "未采集到额外上下文"}\n\n## 智能体分工\n{skills}\n\n## 诊断过程\n{diagnosis}\n\n## 诊断证据\n{evidence}\n\n## 建议动作\n{action_lines}\n\n## 当前状态\n{status}\n\n""".strip() + "\n"
 
 
 def write_markdown(path: Path, content: str) -> str:
@@ -52,10 +62,18 @@ def write_email_draft(
     actions: Iterable[str],
     status: str,
     attachments: Iterable[str] | None = None,
+    environment_context: str = "",
+    skill_plan: Iterable[Dict] | None = None,
 ) -> str:
     evidence_lines = [f"- {sanitize_text(item)}" for item in evidence]
     action_lines = [f"- {sanitize_text(item)}" for item in actions]
     attachment_lines = list(attachments or ["diagnosis.md", "diagnosis.json"])
+    skill_lines = []
+    for item in skill_plan or []:
+        if isinstance(item, dict):
+            skill_lines.append(
+                f"- {sanitize_text(str(item.get('role', '智能体')))}：{sanitize_text(str(item.get('reason', '')))}"
+            )
     body = "\n".join(
         [
             f"主题：{subject}",
@@ -66,19 +84,25 @@ def write_email_draft(
             "2. 系统环境",
             sanitize_text(system_snapshot) or "未采集到环境信息",
             "",
-            "3. 诊断过程",
+            "3. 桌面上下文",
+            sanitize_text(environment_context) or "未采集到额外上下文",
+            "",
+            "4. 智能体分工",
+            *(skill_lines or ["- 无"]),
+            "",
+            "5. 诊断过程",
             "按白名单采集命令与规则完成诊断。",
             "",
-            "4. 发现的问题",
+            "6. 发现的问题",
             *evidence_lines,
             "",
-            "5. 已执行/建议执行动作",
+            "7. 已执行/建议执行动作",
             *action_lines,
             "",
-            "6. 当前状态",
+            "8. 当前状态",
             sanitize_text(status),
             "",
-            "7. 附件说明",
+            "9. 附件说明",
             *[f"- {sanitize_text(item)}" for item in attachment_lines],
         ]
     )

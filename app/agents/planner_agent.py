@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import List
 
-from app.core.schemas import ActionStep, DiagnosisPlan, RiskLevel, TaskType
+from app.core.schemas import ActionStep, DiagnosisPlan, EnvironmentContext, RiskLevel, TaskType
 
 
 class PlannerAgent:
@@ -18,7 +18,7 @@ class PlannerAgent:
             reason=reason,
         )
 
-    def plan(self, task_type: TaskType) -> DiagnosisPlan:
+    def plan(self, task_type: TaskType, *, environment_context: EnvironmentContext | None = None) -> DiagnosisPlan:
         if task_type == TaskType.PRINTER:
             collect = [
                 self._step("查看 OS 信息", "cat /etc/os-release", RiskLevel.READONLY, False, "采集快照"),
@@ -98,10 +98,11 @@ class PlannerAgent:
         if task_type == TaskType.EMAIL_REPORT:
             collect = [
                 self._step("采集系统快照", "cat /etc/os-release", RiskLevel.READONLY, False, "默认采集"),
+                self._step("聚合桌面上下文", "environment_context", RiskLevel.READONLY, False, "用于识别邮件主题、来源材料和上下文"),
             ]
             return DiagnosisPlan(
                 TaskType.EMAIL_REPORT,
-                "生成工单材料",
+                "智能邮件/工单草稿生成",
                 collect,
                 [],
             )
@@ -114,6 +115,10 @@ class PlannerAgent:
             return DiagnosisPlan(TaskType.NETWORK, "网络诊断规划", collect, [])
 
         collect = [
-            self._step("采集 OS", "cat /etc/os-release", RiskLevel.READONLY, False, "默认采集")
+            self._step("采集 OS", "cat /etc/os-release", RiskLevel.READONLY, False, "默认采集"),
+            self._step("聚合桌面上下文", "environment_context", RiskLevel.READONLY, False, "辅助澄清用户意图"),
         ]
-        return DiagnosisPlan(TaskType.UNKNOWN, "默认诊断规划", collect, [])
+        summary = "默认诊断规划"
+        if environment_context and environment_context.inferred_intents:
+            summary = "基于环境上下文的意图澄清规划"
+        return DiagnosisPlan(TaskType.UNKNOWN, summary, collect, [])

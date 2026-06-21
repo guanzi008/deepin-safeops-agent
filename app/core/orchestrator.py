@@ -11,9 +11,11 @@ from app.agents.planner_agent import PlannerAgent
 from app.agents.reporter_agent import ReporterAgent
 from app.agents.router_agent import RouterAgent
 from app.agents.verifier_agent import verify
-from app.core.schemas import CommandResult, DiagnosisPlan, DiagnosisResult, TaskType, UserRequest
+from app.context.environment_sensor import EnvironmentSensor
+from app.core.schemas import CommandResult, DiagnosisPlan, DiagnosisResult, EnvironmentContext, TaskType, UserRequest
 from app.core.task_state import InvalidTransitionError, TaskState, TaskStateMachine
 from app.safety.audit_log import AuditLogger
+from app.skills.registry import SkillRegistry
 from app.storage.artifact_store import ArtifactStore
 from app.tools.command_runner import CommandRunner
 from app.safety.privacy_guard import sanitize_dict
@@ -29,16 +31,29 @@ class Orchestrator:
         self.planner = PlannerAgent()
         self.collector = CollectorAgent()
         self.state_machine = TaskStateMachine()
+        self.environment_sensor = EnvironmentSensor()
+        self.skill_registry = SkillRegistry()
 
     def _new_task_id(self, request: str) -> str:
         return f"task-{task_timestamp()}-{abs(hash(request)) % 10000:04d}"
 
-    def _snapshot_to_text(self, task_type: TaskType, collect_result: Dict[str, CommandResult]) -> str:
+    def _snapshot_to_text(
+        self,
+        task_type: TaskType,
+        collect_result: Dict[str, CommandResult],
+        environment_context: EnvironmentContext | None = None,
+    ) -> str:
         if not collect_result:
             return "未采集到系统环境"
+        context_text = environment_context.compact_text() if environment_context else ""
         if task_type == TaskType.EMAIL_REPORT:
             os_release = collect_result.get("cat /etc/os-release")
-            return os_release.stdout.strip() if os_release else ""
+            parts = []
+            if os_release and os_release.stdout.strip():
+                parts.append(os_release.stdout.strip())
+            if context_text:
+                parts.append(context_text)
+            return "\n".join(parts)
         keys = [
             "cat /etc/os-release",
             "uname -a",
@@ -60,6 +75,8 @@ class Orchestrator:
             snippet = (value.stdout or "").replace("\n", " ").strip()
             if snippet:
                 lines.append(f"{key}: {snippet}")
+        if context_text:
+            lines.append("environment_context: " + context_text.replace("\n", " | "))
         # Fallback: use all available keys not in the expected list
         if not lines:
             for key, value in collect_result.items():
@@ -88,6 +105,7 @@ class Orchestrator:
         *,
         confirmation_cb: Optional[Callable[[object], bool]] = None,
     ) -> Dict[str, object]:
+        self.state_machine = TaskStateMachine()
         confirmation_cb = confirmation_cb or (lambda action: False)
         task_id = self._new_task_id(request_text)
         store = ArtifactStore(task_id=task_id, root=self.root)
@@ -101,6 +119,7 @@ class Orchestrator:
         )
         operator = OperatorAgent(runner)
         request = UserRequest(text=request_text, created_at=datetime.utcnow().isoformat(), task_id=task_id)
+        environment_context = self.environment_sensor.capture(request_text, mock=self.mock)
         report = None
 
         def transition(target: TaskState, **kwargs: object) -> None:
@@ -108,14 +127,20 @@ class Orchestrator:
 
         try:
             transition(TaskState.ROUTING)
-            task_type = self.router.route(request_text)
+            task_type = self.router.route(request_text, environment_context)
+            skill_plan = self.skill_registry.match(task_type, environment_context, request_text)
 
             transition(TaskState.PLANNING)
-            plan: DiagnosisPlan = self.planner.plan(task_type)
+            plan: DiagnosisPlan = self.planner.plan(task_type, environment_context=environment_context)
 
             transition(TaskState.COLLECTING)
-            collect_result = self.collector.collect(task_type, runner, mock=self.mock)
-            evidence = diagnose_from_data(task_type, collect_result)
+            collect_result = self.collector.collect(
+                task_type,
+                runner,
+                mock=self.mock,
+                environment_context=environment_context,
+            )
+            evidence = diagnose_from_data(task_type, collect_result, environment_context=environment_context)
             root_cause = evidence[0] if evidence else "未产生诊断结论"
 
             transition(TaskState.DIAGNOSING)
@@ -134,7 +159,7 @@ class Orchestrator:
                 confidence=confidence,
             )
 
-            collect_snapshot = self._snapshot_to_text(task_type, collect_result)
+            collect_snapshot = self._snapshot_to_text(task_type, collect_result, environment_context)
             verification_input_before = {k: v.stdout for k, v in collect_result.items()}
             executed_actions: List[CommandResult] = []
             script_steps = []
@@ -151,7 +176,12 @@ class Orchestrator:
                 if executed_actions:
                     transition(TaskState.EXECUTING)
                     transition(TaskState.VERIFYING)
-                    after_collect = self.collector.collect(task_type, runner, mock=self.mock)
+                    after_collect = self.collector.collect(
+                        task_type,
+                        runner,
+                        mock=self.mock,
+                        environment_context=environment_context,
+                    )
                     verification = verify(task_type.value, verification_input_before, {k: v.stdout for k, v in after_collect.items()})
                     transition(TaskState.REPORTING)
                 elif script_steps:
@@ -174,6 +204,8 @@ class Orchestrator:
                 suggested_actions=[step.command for step in diagnosis.suggested_actions],
                 verification=verification,
                 collect_snapshot=collect_snapshot,
+                environment_context=environment_context,
+                skill_plan=[item.to_dict() for item in skill_plan],
                 llm=self.llm,
             )
 
@@ -194,6 +226,8 @@ class Orchestrator:
                 "request": request.__dict__,
                 "task_type": task_type.value,
                 "state": self.state_machine.state.value,
+                "environment_context": sanitize_dict(environment_context.to_dict()),
+                "skill_plan": sanitize_dict([item.to_dict() for item in skill_plan]),
                 "plan": {
                     "collect": [s.__dict__ for s in plan.collect_steps],
                     "repair": [s.__dict__ for s in plan.repair_steps],

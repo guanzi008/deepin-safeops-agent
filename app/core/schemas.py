@@ -1,7 +1,7 @@
 """Shared schema definitions."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Dict, List
 
@@ -38,6 +38,56 @@ class SystemSnapshot:
     disk_summary: str = ""
     network_summary: str = ""
     extra: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ContextSignal:
+    kind: str
+    source: str
+    value: str
+    confidence: float = 1.0
+
+
+@dataclass
+class EnvironmentContext:
+    active_window_title: str = ""
+    active_window_app: str = ""
+    desktop_session: str = ""
+    display_server: str = ""
+    clipboard_text: str = ""
+    screen_summary: str = ""
+    process_summary: List[str] = field(default_factory=list)
+    recent_events: List[str] = field(default_factory=list)
+    inferred_intents: List[str] = field(default_factory=list)
+    signals: List[ContextSignal] = field(default_factory=list)
+    privacy_notes: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    def compact_text(self) -> str:
+        lines = []
+        if self.desktop_session:
+            lines.append(f"桌面会话: {self.desktop_session}")
+        if self.display_server:
+            lines.append(f"显示服务: {self.display_server}")
+        if self.active_window_title:
+            lines.append(f"活动窗口: {self.active_window_title}")
+        if self.active_window_app:
+            lines.append(f"窗口应用: {self.active_window_app}")
+        if self.clipboard_text:
+            lines.append(f"剪贴板摘要: {self.clipboard_text}")
+        if self.screen_summary:
+            lines.append(f"屏幕摘要: {self.screen_summary}")
+        if self.process_summary:
+            lines.append("相关进程: " + ", ".join(self.process_summary[:12]))
+        if self.inferred_intents:
+            lines.append("推断意图: " + ", ".join(self.inferred_intents))
+        if self.recent_events:
+            lines.append("近期行为: " + " | ".join(self.recent_events[-5:]))
+        if self.privacy_notes:
+            lines.append("隐私边界: " + "；".join(self.privacy_notes))
+        return "\n".join(lines) if lines else "未采集到额外环境上下文"
 
 
 @dataclass
@@ -108,3 +158,4 @@ class OrchestratorContext:
     diagnosis: DiagnosisResult
     verification: VerificationResult
     report: ReportBundle
+    environment: EnvironmentContext = field(default_factory=EnvironmentContext)
