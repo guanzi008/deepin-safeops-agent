@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Deepin SafeOps Agent
+Name[zh_CN]=deepin 安全运维助手
+Comment=Auditable system diagnosis and safe repair assistant
+Comment[zh_CN]=可审计的系统诊断与安全修复助手
+Exec=deepin-safeops-agent --gui
+Terminal=false
+Categories=System;Utility;
+StartupNotify=false

@@ -1,0 +1,4 @@
+# printer sample output
+lpstat: No destination added.
+filter failed at line 42
+permission denied while reading printer driver cache

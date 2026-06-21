@@ -1,0 +1,3 @@
+# audio sample output
+PipeWire Service: inactive
+No sinks available

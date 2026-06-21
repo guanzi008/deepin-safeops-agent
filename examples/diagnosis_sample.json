@@ -1,0 +1,6 @@
+{
+  "task_id": "task-sample",
+  "task_type": "printer",
+  "root_cause": "CUPS 服务异常",
+  "evidence": ["cups.service is not active"]
+}

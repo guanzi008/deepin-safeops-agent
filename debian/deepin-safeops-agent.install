@@ -1,0 +1,7 @@
+app usr/lib/deepin-safeops-agent/
+docs usr/share/doc/deepin-safeops-agent/
+examples usr/share/deepin-safeops-agent/
+requirements.txt usr/share/deepin-safeops-agent/
+run_demo.sh usr/lib/deepin-safeops-agent/
+debian/bin/deepin-safeops-agent usr/bin/
+debian/deepin-safeops-agent.desktop usr/share/applications/

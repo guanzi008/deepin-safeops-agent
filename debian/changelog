@@ -1,0 +1,5 @@
+deepin-safeops-agent (0.1.0) unstable; urgency=medium
+
+  * Initial Debian package for deepin SafeOps Agent.
+
+ -- Deepin SafeOps Agent Team <team@example.invalid>  Sun, 14 Jun 2026 12:00:00 +0800

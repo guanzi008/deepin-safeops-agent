@@ -1,0 +1,11 @@
+# Core dependencies
+# NOTE: Project code uses Python 3.10+ type syntax (X | Y)
+
+# GUI (Linux only)
+PyQt5>=5.15; platform_system == 'Linux'
+
+# Testing
+pytest>=7.0
+
+# Optional: Baidu ERNIE integration (AI Studio token path)
+# erniebot>=0.5

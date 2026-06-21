@@ -1,0 +1,19 @@
+deepin-safeops-agent for Debian/deepin
+======================================
+
+The package installs the Python application under:
+
+  /usr/lib/deepin-safeops-agent
+
+Command line entry:
+
+  deepin-safeops-agent --mock --cli "打印机连不上"
+  deepin-safeops-agent --mock --gui
+
+User settings are stored under:
+
+  ~/.config/deepin-safeops-agent/settings.json
+
+Baidu ERNIE credentials are user-level configuration and are not shipped in
+the package. The application keeps mock mode available so the demo can run
+without API credentials.
