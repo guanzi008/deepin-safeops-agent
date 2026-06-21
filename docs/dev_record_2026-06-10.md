@@ -202,3 +202,14 @@ dpkg-buildpackage -us -uc -b
   - `python3 -m app.main --mock --cli "打印机连不上"` 输出 `DONE`
   - `dpkg-buildpackage -us -uc -b` 成功生成 `../deepin-safeops-agent_0.1.0_all.deb`
   - `dpkg-deb -c` 抽查确认包含 `/usr/bin/deepin-safeops-agent`、桌面文件、源码和文档
+## 2026-06-21 晚间增强记录
+
+- 新增 `app/context/environment_sensor.py`：采集活动窗口、桌面会话、显示服务、剪贴板摘要、相关进程和近期行为历史；默认不截图、不上传，剪贴板截断并脱敏。
+- 新增 `app/skills/registry.py`：内置 `safeops.system_operator`、`safeops.info_collector`、`safeops.email_assistant`、`safeops.log_summarizer`、`safeops.general_triage`，按任务和上下文动态选择。
+- 新增 `app/tools/email_assistant.py`：基于用户请求、环境上下文、诊断证据和建议动作生成邮件/工单草稿，草稿只落本地产物目录。
+- 调整 `RouterAgent`：先使用用户明确输入路由，再用环境上下文补充，避免 Mock 场景多线索导致邮件请求误判为打印机请求。
+- 调整 `Orchestrator`：每次 `run()` 重置状态机，解决 GUI/CLI 连续多次任务时状态停在 `DONE` 可能导致后续任务无法进入 `ROUTING` 的问题。
+- 调整 `CollectorAgent`、`ReporterAgent`、`report_tool`：将环境上下文和 Skills 分工写入 Markdown 报告、JSON 产物和邮件草稿。
+- 远程 deepin 25 机器完成最小可用性检查：`py_compile` 通过；`email_report` 和 `printer` 两个 Mock 场景均运行到 `DONE`。
+- 远程运行日志已放在项目内 `~/deepin-safeops-agent/tmp/`，并清理了误放到远程 `/tmp` 的临时日志。
+- GitHub 最新提交：`c901f32`。
